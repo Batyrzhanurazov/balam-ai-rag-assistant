@@ -68,9 +68,13 @@ The dataset consists of **13 thematic Markdown documents** across 9 categories:
 - **Language & Runtime:** Python 3.12 (`.venv` virtual environment)
 - **LLM & Embeddings SDK:** `google-genai` (Google Gemini API)
   - **Chat Model:** `gemini-3.5-flash-lite`
-  - **Embedding Model:** `gemini-embedding-001`
-- **Vector Database:** `qdrant-client` in persistent local storage mode (`qdrant_db/`, no Docker required)
-- **User Interface:** Streamlit (`streamlit`) chat web application with source citations and retrieved context inspection
+  - **Embedding Model:** `gemini-embedding-001` (3072-dim cosine vectors)
+- **Vector Database:** `qdrant-client` in persistent local storage mode (`qdrant_db/`, collection `balam_ai_docs`, deterministic `uuid5` point IDs, optional metadata category filtering, and automatic read-only snapshot support when Streamlit holds the primary lock)
+- **RAG Pipeline & Thresholding:** `RAGPipeline` (`src/rag.py`) with tuned similarity gate `min_score = 0.58` (filtering out off-topic queries before calling the LLM), XML `<chunk>` grounding, inline `[1]`, `[2]` citations, and multi-turn conversation history
+- **User Interface:** Streamlit (`src/app.py`) interactive chat web application with sidebar controls (`top_k`, `min_score`, category filter, 6 quick-test buttons) and expandable Qdrant source cards
+- **Evaluation & Testing:**
+  - `eval/evaluate.py` — 10-case benchmark (8 in-domain queries + 2 out-of-domain fallback queries): **100.0% Retrieval Hit Rate@4**, **1.000 MRR**, **100.0% Citation Rate**, and **100.0% Fallback Accuracy**
+  - `tests/test_unit.py` — offline `unittest` suite covering YAML/Markdown chunking, local Qdrant deduplication/filtering, and RAG fallback logic
 - **Configuration & Parsing:** `python-dotenv` for `.env` management and `pyyaml` for YAML frontmatter extraction
 
 ## Requirements

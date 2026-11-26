@@ -4,6 +4,8 @@ from src.embeddings_client import EmbeddingsClient
 from src.llm_client import LLMClient
 from src.vector_store import VectorStore
 
+DEFAULT_MIN_SCORE = 0.58
+
 SYSTEM_PROMPT = """Ты — официальный информационный ИИ-ассистент Общественного фонда «Балам-ай» (г. Астана, https://balam-ai.kz/).
 
 Строго соблюдай следующие правила:
@@ -33,7 +35,7 @@ class RAGPipeline:
         llm: LLMClient | None = None,
     ) -> None:
         self.embedder = embedder or EmbeddingsClient()
-        self.store = store or VectorStore()
+        self.store = store or VectorStore(allow_snapshot_if_locked=True)
         self.llm = llm or LLMClient()
 
     @staticmethod
@@ -50,11 +52,29 @@ class RAGPipeline:
             )
         return "\n\n".join(blocks)
 
+    @staticmethod
+    def _format_history(
+        chat_history: list[dict[str, Any]] | None,
+        max_messages: int = 4,
+    ) -> str:
+        if not chat_history:
+            return ""
+        recent = chat_history[-max_messages:]
+        lines: list[str] = []
+        for msg in recent:
+            role_label = "Пользователь" if msg.get("role") == "user" else "Ассистент"
+            content = str(msg.get("content", "")).strip()
+            if content:
+                lines.append(f"{role_label}: {content}")
+        return "\n".join(lines)
+
     def answer(
         self,
         question: str,
         top_k: int = 4,
-        min_score: float = 0.45,
+        min_score: float = DEFAULT_MIN_SCORE,
+        category: str | None = None,
+        chat_history: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Retrieve relevant chunks from Qdrant and generate a grounded Russian answer."""
         cleaned_question = question.strip()
@@ -62,7 +82,7 @@ class RAGPipeline:
             raise ValueError("Question must not be empty.")
 
         query_vector = self.embedder.embed_text(cleaned_question)
-        hits = self.store.search(query_vector, top_k=top_k)
+        hits = self.store.search(query_vector, top_k=top_k, category=category)
 
         if not hits or hits[0]["score"] < min_score:
             return {
@@ -73,13 +93,20 @@ class RAGPipeline:
 
         relevant_chunks = [hit for hit in hits if hit["score"] >= min_score]
         context_xml = self._format_context(relevant_chunks)
+        history_block = self._format_history(chat_history)
 
-        user_prompt = (
-            f"Контекст из базы знаний фонда «Балам-ай»:\n\n"
-            f"{context_xml}\n\n"
-            f"Вопрос пользователя: {cleaned_question}\n\n"
-            f"Сформируй точный и вежливый ответ строго по контексту со ссылками [1], [2] и т.д."
+        prompt_parts = [
+            f"Контекст из базы знаний фонда «Балам-ай»:\n\n{context_xml}"
+        ]
+        if history_block:
+            prompt_parts.append(
+                f"Краткая история текущего диалога (для учёта контекста беседы):\n{history_block}"
+            )
+        prompt_parts.append(
+            f"Текущий вопрос пользователя: {cleaned_question}\n\n"
+            f"Сформируй точный и вежливый ответ строго по контексту <chunk> со ссылками [1], [2] и т.д."
         )
+        user_prompt = "\n\n".join(prompt_parts)
 
         generated_answer = self.llm.generate(
             prompt=user_prompt,

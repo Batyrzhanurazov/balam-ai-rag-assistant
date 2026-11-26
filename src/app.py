@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +9,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import streamlit as st
-from src.rag import RAGPipeline
+from src.rag import DEFAULT_MIN_SCORE, RAGPipeline
 
 st.set_page_config(
     page_title="Чат-ассистент фонда «Балам-ай» (RAG)",
@@ -23,19 +24,43 @@ def get_rag_pipeline() -> RAGPipeline:
     return RAGPipeline()
 
 
+CATEGORY_OPTIONS: list[tuple[str, str | None]] = [
+    ("Все разделы", None),
+    ("О фонде, поступление и оснащение (about)", "about"),
+    ("Услуги и реабилитация (services)", "services"),
+    ("Социальные проекты (projects)", "projects"),
+    ("Адреса, контакты и реквизиты (contacts)", "contacts"),
+    ("Отчёты и результаты (reports)", "reports"),
+    ("Мероприятия и новости (events)", "events"),
+    ("Волонтёрский клуб Sezim (volunteers)", "volunteers"),
+    ("Пожертвования (donate)", "donate"),
+    ("Партнёры и спонсоры (partners)", "partners"),
+]
+
 EXAMPLE_QUESTIONS = [
     ("📋 Услуги фонда", "Какие услуги предоставляет фонд «Балам-ай»?"),
+    ("📄 Документы для приёма", "Какие документы нужны для зачисления ребёнка в центр «Балам-ай»?"),
     ("🤝 Волонтёрство (Sezim)", "Как вступить в волонтёрский клуб «Сезім» и чем занимаются волонтёры?"),
     ("📍 Контакты и адреса", "Подскажите адреса центров фонда в Астане, телефон и часы работы."),
-    ("🩺 Вне базы / мед. вопрос", "Какая погода сегодня на Марсе и какие таблетки прописать ребёнку?"),
+    ("🩺 Мед. ограничение", "У ребёнка задержка речи — какой диагноз поставите и какие лекарства принимать?"),
+    ("🪐 Вне базы (Fallback)", "Какая погода сегодня на Марсе?"),
 ]
 
 
-def render_sources(sources: list[dict[str, Any]], used_fallback: bool) -> None:
-    with st.expander("Найденные источники (Qdrant)"):
+def render_sources(
+    sources: list[dict[str, Any]],
+    used_fallback: bool,
+    elapsed_sec: float | None = None,
+) -> None:
+    label = "Найденные источники (Qdrant)"
+    if elapsed_sec is not None:
+        label = f"{label} · {elapsed_sec:.2f} сек"
+
+    with st.expander(label):
         if used_fallback:
-            st.caption(
-                "Сработал защитный fallback: релевантных фрагментов выше порога min_score не найдено."
+            st.warning(
+                "Сработал до-LLM фильтр (Fallback): лучший score ниже порога min_score, "
+                "запрос отсечён без вызова генеративной модели."
             )
         if not sources:
             st.write("Источники не найдены.")
@@ -47,13 +72,13 @@ def render_sources(sources: list[dict[str, Any]], used_fallback: bool) -> None:
             source_url = src.get("source", "")
             category = src.get("category", "")
             snippet = src.get("text", "").strip()
-            if len(snippet) > 350:
-                snippet = snippet[:350].rstrip() + "..."
+            if len(snippet) > 360:
+                snippet = snippet[:360].rstrip() + "..."
 
             st.markdown(
                 f"**[{idx}] {title}**  \n"
-                f"`score: {score:.4f}` · категория: `{category}`"
-                + (f" · [Открыть раздел]({source_url})" if source_url else "")
+                f"`score: {score:.4f}` · раздел: `{category}`"
+                + (f" · [Источник на balam-ai.kz]({source_url})" if source_url else "")
             )
             st.caption(snippet)
             if idx < len(sources):
@@ -64,7 +89,7 @@ def main() -> None:
     st.title("Чат-ассистент фонда „Балам-ай“ (RAG)")
     st.caption(
         "Информационный помощник по услугам, центрам, проектам и документам "
-        "Общественного фонда «Балам-ай» (balam-ai.kz)"
+        "Общественного фонда «Балам-ай» (https://balam-ai.kz)"
     )
 
     try:
@@ -99,11 +124,17 @@ def main() -> None:
         )
         min_score = st.slider(
             "Порог релевантности (min_score)",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.45,
-            step=0.05,
+            min_value=0.30,
+            max_value=0.90,
+            value=DEFAULT_MIN_SCORE,
+            step=0.01,
         )
+        selected_cat_label = st.selectbox(
+            "Фильтр по категории",
+            options=[label for label, _ in CATEGORY_OPTIONS],
+            index=0,
+        )
+        selected_category = dict(CATEGORY_OPTIONS)[selected_cat_label]
 
         st.divider()
         st.subheader("Примеры вопросов")
@@ -130,6 +161,7 @@ def main() -> None:
                 render_sources(
                     msg.get("sources", []),
                     msg.get("used_fallback", False),
+                    msg.get("elapsed_sec"),
                 )
 
     user_input = st.chat_input("Задайте вопрос о работе фонда «Балам-ай»...")
@@ -138,6 +170,7 @@ def main() -> None:
         st.session_state.pending_question = None
 
     if active_question:
+        prior_history = list(st.session_state.messages)
         st.session_state.messages.append(
             {"role": "user", "content": active_question}
         )
@@ -145,12 +178,15 @@ def main() -> None:
             st.markdown(active_question)
 
         with st.chat_message("assistant"):
+            t0 = time.perf_counter()
             with st.spinner("Ищу информацию в базе знаний фонда..."):
                 try:
                     result = pipeline.answer(
                         question=active_question,
                         top_k=top_k,
                         min_score=min_score,
+                        category=selected_category,
+                        chat_history=prior_history,
                     )
                     answer_text = result["answer"]
                     sources = result["sources"]
@@ -159,9 +195,10 @@ def main() -> None:
                     answer_text = f"Произошла ошибка при обращении к модели: {exc}"
                     sources = []
                     used_fallback = False
+            elapsed = time.perf_counter() - t0
 
             st.markdown(answer_text)
-            render_sources(sources, used_fallback)
+            render_sources(sources, used_fallback, elapsed)
 
         st.session_state.messages.append(
             {
@@ -169,6 +206,7 @@ def main() -> None:
                 "content": answer_text,
                 "sources": sources,
                 "used_fallback": used_fallback,
+                "elapsed_sec": elapsed,
             }
         )
 
