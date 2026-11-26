@@ -4,7 +4,12 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from src.ingest import chunk_document, parse_markdown_file
-from src.rag import DEFAULT_MIN_SCORE, RAGPipeline
+from src.rag import (
+    DEFAULT_MIN_SCORE,
+    RAGPipeline,
+    detect_query_language,
+    is_conversational_meta,
+)
 from src.vector_store import VectorStore
 
 
@@ -26,7 +31,7 @@ class TestDatasetAndChunker(unittest.TestCase):
             for idx, chunk in enumerate(chunks):
                 self.assertEqual(chunk["chunk_index"], idx)
                 self.assertTrue(chunk["text"].startswith(f"Документ: {meta['title']}"))
-                self.assertLessEqual(len(chunk["text"]), 1250)
+                self.assertLessEqual(len(chunk["text"]), 1320)
 
 
 class TestVectorStoreLocal(unittest.TestCase):
@@ -136,6 +141,43 @@ class TestRAGPipelineLogic(unittest.TestCase):
         called_prompt = llm.generate.call_args.kwargs["prompt"]
         self.assertIn('<chunk id="1"', called_prompt)
         self.assertIn("Здравствуйте!", called_prompt)
+
+    def test_multilingual_detection_and_query_translation(self) -> None:
+        self.assertEqual(detect_query_language("Какие услуги есть в фонде?"), "ru")
+        self.assertEqual(detect_query_language("Балам-ай орталығына қалай кіруге болады?"), "kk")
+        self.assertEqual(detect_query_language("калай мен балам айга кире алам?"), "kk")
+        self.assertEqual(detect_query_language("What services are available?"), "en")
+
+        self.assertTrue(is_conversational_meta("привет"))
+        self.assertTrue(is_conversational_meta("ты говоришь по казахски?"))
+        self.assertFalse(is_conversational_meta("калай мен балам айга кире алам?"))
+
+        embedder = MagicMock()
+        embedder.embed_text.return_value = [0.5, 0.5, 0.0]
+        store = MagicMock()
+        store.search.return_value = [
+            {
+                "score": 0.84,
+                "text": "Документ: Необходимые документы",
+                "doc_id": "enrollment-and-documents",
+                "title": "Как попасть",
+                "category": "about",
+                "source": "https://balam-ai.kz/about",
+                "chunk_index": 0,
+            }
+        ]
+        llm = MagicMock()
+        llm.generate.side_effect = [
+            "Как попасть в центр фонда Балам-ай?",
+            "Орталыққа түсу үшін медициналық карта және ХҚКО өтініші қажет [1].",
+        ]
+
+        rag = RAGPipeline(embedder=embedder, store=store, llm=llm)
+        res = rag.answer("калай мен балам айга кире алам?")
+
+        self.assertEqual(res["rewritten_query"], "Как попасть в центр фонда Балам-ай?")
+        embedder.embed_text.assert_called_once_with("Как попасть в центр фонда Балам-ай?")
+        self.assertIn("[1]", res["answer"])
 
 
 if __name__ == "__main__":

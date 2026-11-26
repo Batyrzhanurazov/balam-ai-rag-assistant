@@ -73,7 +73,7 @@ The dataset consists of **13 thematic Markdown documents** across 9 categories:
 - **RAG Pipeline & Thresholding:** `RAGPipeline` (`src/rag.py`) with tuned similarity gate `min_score = 0.58` (filtering out off-topic queries before calling the LLM), XML `<chunk>` grounding, inline `[1]`, `[2]` citations, and multi-turn conversation history
 - **User Interface:** Streamlit (`src/app.py`) interactive chat web application with sidebar controls (`top_k`, `min_score`, category filter, 6 quick-test buttons) and expandable Qdrant source cards
 - **Evaluation & Testing:**
-  - `eval/evaluate.py` — 10-case benchmark (8 in-domain queries + 2 out-of-domain fallback queries): **100.0% Retrieval Hit Rate@4**, **1.000 MRR**, **100.0% Citation Rate**, and **100.0% Fallback Accuracy**
+  - `eval/evaluate.py` — 12-case multilingual benchmark (8 Russian + 1 Kazakh + 1 English in-domain queries + 2 out-of-domain fallback queries): **100.0% Retrieval Hit Rate@4**, **1.000 MRR**, **100.0% Citation Rate**, and **100.0% Fallback Accuracy**
   - `tests/test_unit.py` — offline `unittest` suite covering YAML/Markdown chunking, local Qdrant deduplication/filtering, and RAG fallback logic
 - **Configuration & Parsing:** `python-dotenv` for `.env` management and `pyyaml` for YAML frontmatter extraction
 
@@ -86,6 +86,6 @@ The dataset consists of **13 thematic Markdown documents** across 9 categories:
 ## Limitations
 - **Snapshot of Public Website Content:** The assistant answers strictly from the static snapshot of `balam-ai.kz` Markdown documents indexed in Qdrant (`last_updated: 2026-11-26`); it has no live connection to internal CRM systems, real-time seat availability in branches, or external legal databases.
 - **Not Medical or Legal Advice:** Responses provide informational guidance based on foundation materials and cannot substitute certified medical diagnoses, ПМПК/МСЭ commissions, or formal legal representation.
-- **Russian-Language Focus:** The curated dataset and system prompts are optimized for Russian-language queries (`language: ru`), though underlying Gemini models have multilingual understanding.
+- **Multilingual Query Understanding (RU / KK / EN):** Although the knowledge base documents are stored in Russian (`language: ru`), `RAGPipeline` automatically detects Kazakh (both literary and colloquial Cyrillic transliteration) and English queries, translates them into Russian for high-recall Qdrant vector search, and generates grounded responses in the user's original language.
 - **Local Single-Process Vector Store:** Local file-based Qdrant (`qdrant_db/`) uses a file lock per process, so ingestion and the Streamlit app should not write concurrently; multi-worker deployment requires a Qdrant server/cloud instance.
 - **API Quotas:** Embedding generation and chat responses depend on Google Gemini API availability and rate limits.

@@ -106,17 +106,18 @@ Verified on 56 indexed chunks (`top_k = 4`, `min_score = 0.58`):
 
 | Metric | Score |
 | :--- | ---: |
-| **Retrieval Hit Rate @ 4** (8 in-domain queries) | **100.0% (8/8)** |
+| **Retrieval Hit Rate @ 4** (10 RU/KK/EN in-domain queries) | **100.0% (10/10)** |
 | **Mean Reciprocal Rank (MRR)** | **1.000** |
-| **Answer Citation Rate** (`[1]`, `[2]` inline references) | **100.0% (8/8)** |
+| **Answer Citation Rate** (`[1]`, `[2]` inline references) | **100.0% (10/10)** |
 | **Out-of-Domain Pre-LLM Fallback Accuracy** | **100.0% (2/2)** |
-| **Overall Pass Rate** | **100.0% (10/10)** |
+| **Overall Pass Rate** | **100.0% (12/12)** |
 
 ---
 
 ## Key Features
 
 - **Real Annotated Dataset:** 13 clean Russian Markdown files (~5,000 words) with YAML metadata (`id`, `title`, `category`, `language`, `source`, `last_updated`) covering enrollment documents, 8 state-standard special social services (ССУ), Tomatis therapy, adaptive school, equipment, safety, 6 Astana branches, 10 social projects, "Sezim" volunteer club, donations, and 46 partners.
-- **Tuned Pre-LLM Similarity Gate (`min_score = 0.58`):** Filters out off-topic queries before calling the generative model while passing relevant domain queries (`score ~0.65–0.80`).
+- **Multilingual Cross-Lingual RAG (`RU` / `KK` / `EN`):** Automatically detects Kazakh (literary `қазақша` and colloquial Cyrillic such as `калай кире алам`) and English queries, rewrites them into Russian for high-recall Qdrant retrieval, and answers fluently in the user's language while preserving exact citations.
+- **Tuned Pre-LLM Similarity Gate (`min_score = 0.58`):** Filters out off-topic queries before calling the generative model while passing relevant domain queries (`score ~0.65–0.87`).
 - **Strict Grounding & Safety Guardrails:** Answers strictly from `<chunk>` context with inline `[1]`, `[2]` citations, and refuses medical diagnoses or legal prescriptions by directing users to foundation specialists and Call-center contacts.
 - **Idempotent Indexing & Concurrent Read Support:** Deterministic `uuid5(doc_id, chunk_index)` point IDs prevent duplicate vectors on re-runs, and automatic read-only snapshots allow running CLI/evaluation tools alongside an active Streamlit session.

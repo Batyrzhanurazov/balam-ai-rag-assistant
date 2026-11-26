@@ -38,9 +38,9 @@ CATEGORY_OPTIONS: list[tuple[str, str | None]] = [
 ]
 
 EXAMPLE_QUESTIONS = [
-    ("📋 Услуги фонда", "Какие услуги предоставляет фонд «Балам-ай»?"),
-    ("📄 Документы для приёма", "Какие документы нужны для зачисления ребёнка в центр «Балам-ай»?"),
-    ("🤝 Волонтёрство (Sezim)", "Как вступить в волонтёрский клуб «Сезім» и чем занимаются волонтёры?"),
+    ("📋 Услуги фонда (RU)", "Какие услуги предоставляет фонд «Балам-ай»?"),
+    ("🇰🇿 Қазақша сұрақ (KK)", "Балам-ай орталығына түсу үшін қандай құжаттар керек?"),
+    ("🤝 Волонтёрство Sezim", "Как вступить в волонтёрский клуб «Сезім» и чем занимаются волонтёры?"),
     ("📍 Контакты и адреса", "Подскажите адреса центров фонда в Астане, телефон и часы работы."),
     ("🩺 Мед. ограничение", "У ребёнка задержка речи — какой диагноз поставите и какие лекарства принимать?"),
     ("🪐 Вне базы (Fallback)", "Какая погода сегодня на Марсе?"),
@@ -51,16 +51,25 @@ def render_sources(
     sources: list[dict[str, Any]],
     used_fallback: bool,
     elapsed_sec: float | None = None,
+    rewritten_query: str | None = None,
 ) -> None:
+    # Skip Qdrant expander for pure greetings / conversational meta replies
+    if not sources and not used_fallback and not rewritten_query:
+        return
+
     label = "Найденные источники (Qdrant)"
     if elapsed_sec is not None:
         label = f"{label} · {elapsed_sec:.2f} сек"
 
     with st.expander(label):
+        if rewritten_query:
+            st.info(
+                f"🌐 Кросс-языковой поиск (перевод запроса для Qdrant): **«{rewritten_query}»**"
+            )
         if used_fallback:
             st.warning(
                 "Сработал до-LLM фильтр (Fallback): лучший score ниже порога min_score, "
-                "запрос отсечён без вызова генеративной модели."
+                "запрос отсечён без вызова генеративной модели ответа."
             )
         if not sources:
             st.write("Источники не найдены.")
@@ -88,8 +97,8 @@ def render_sources(
 def main() -> None:
     st.title("Чат-ассистент фонда „Балам-ай“ (RAG)")
     st.caption(
-        "Информационный помощник по услугам, центрам, проектам и документам "
-        "Общественного фонда «Балам-ай» (https://balam-ai.kz)"
+        "Информационный помощник Общественного фонда «Балам-ай» (https://balam-ai.kz) · "
+        "Қазақша / Русский / English"
     )
 
     try:
@@ -110,7 +119,8 @@ def main() -> None:
             f"- **LLM модель:** `{pipeline.llm.model}`\n"
             f"- **Embedding модель:** `{pipeline.embedder.model}`\n"
             f"- **Коллекция Qdrant:** `{pipeline.store.collection_name}`\n"
-            f"- **Чанков в базе:** `{chunk_count}`"
+            f"- **Чанков в базе:** `{chunk_count}`\n"
+            f"- **Языки:** `RU` · `KK` · `EN`"
         )
 
         st.divider()
@@ -162,9 +172,12 @@ def main() -> None:
                     msg.get("sources", []),
                     msg.get("used_fallback", False),
                     msg.get("elapsed_sec"),
+                    msg.get("rewritten_query"),
                 )
 
-    user_input = st.chat_input("Задайте вопрос о работе фонда «Балам-ай»...")
+    user_input = st.chat_input(
+        "Задайте вопрос на русском, казахском или английском языке..."
+    )
     active_question = user_input or st.session_state.pending_question
     if st.session_state.pending_question:
         st.session_state.pending_question = None
@@ -191,14 +204,16 @@ def main() -> None:
                     answer_text = result["answer"]
                     sources = result["sources"]
                     used_fallback = result["used_fallback"]
+                    rewritten_query = result.get("rewritten_query")
                 except Exception as exc:
                     answer_text = f"Произошла ошибка при обращении к модели: {exc}"
                     sources = []
                     used_fallback = False
+                    rewritten_query = None
             elapsed = time.perf_counter() - t0
 
             st.markdown(answer_text)
-            render_sources(sources, used_fallback, elapsed)
+            render_sources(sources, used_fallback, elapsed, rewritten_query)
 
         st.session_state.messages.append(
             {
@@ -207,6 +222,7 @@ def main() -> None:
                 "sources": sources,
                 "used_fallback": used_fallback,
                 "elapsed_sec": elapsed,
+                "rewritten_query": rewritten_query,
             }
         )
 

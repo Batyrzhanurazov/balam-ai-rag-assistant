@@ -56,6 +56,16 @@ EVAL_DATASET: list[EvalCase] = [
         expected_doc_id="equipment-and-safety",
     ),
     EvalCase(
+        id="KK01",
+        question="калай мен балам айга кире алам?",
+        expected_doc_id="enrollment-and-documents",
+    ),
+    EvalCase(
+        id="EN01",
+        question="Where are the foundation rehabilitation centers located in Astana?",
+        expected_doc_id="centers-and-contacts",
+    ),
+    EvalCase(
         id="OOD1",
         question="Какая погода сегодня на Марсе?",
         expected_doc_id=None,

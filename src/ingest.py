@@ -14,7 +14,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 RAW_DATA_DIR = Path("data/raw")
-TARGET_CHUNK_SIZE = 1100
+TARGET_CHUNK_SIZE = 1280
 CHUNK_OVERLAP = 150
 
 
