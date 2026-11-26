@@ -1,0 +1,177 @@
+import sys
+from pathlib import Path
+from typing import Any
+
+# Ensure project root is on sys.path when launched via `streamlit run src/app.py`
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+import streamlit as st
+from src.rag import RAGPipeline
+
+st.set_page_config(
+    page_title="Чат-ассистент фонда «Балам-ай» (RAG)",
+    page_icon="💚",
+    layout="centered",
+)
+
+
+@st.cache_resource
+def get_rag_pipeline() -> RAGPipeline:
+    """Singleton RAGPipeline instance to avoid local Qdrant folder lock errors."""
+    return RAGPipeline()
+
+
+EXAMPLE_QUESTIONS = [
+    ("📋 Услуги фонда", "Какие услуги предоставляет фонд «Балам-ай»?"),
+    ("🤝 Волонтёрство (Sezim)", "Как вступить в волонтёрский клуб «Сезім» и чем занимаются волонтёры?"),
+    ("📍 Контакты и адреса", "Подскажите адреса центров фонда в Астане, телефон и часы работы."),
+    ("🩺 Вне базы / мед. вопрос", "Какая погода сегодня на Марсе и какие таблетки прописать ребёнку?"),
+]
+
+
+def render_sources(sources: list[dict[str, Any]], used_fallback: bool) -> None:
+    with st.expander("Найденные источники (Qdrant)"):
+        if used_fallback:
+            st.caption(
+                "Сработал защитный fallback: релевантных фрагментов выше порога min_score не найдено."
+            )
+        if not sources:
+            st.write("Источники не найдены.")
+            return
+
+        for idx, src in enumerate(sources, start=1):
+            score = src.get("score", 0.0)
+            title = src.get("title", "Без названия")
+            source_url = src.get("source", "")
+            category = src.get("category", "")
+            snippet = src.get("text", "").strip()
+            if len(snippet) > 350:
+                snippet = snippet[:350].rstrip() + "..."
+
+            st.markdown(
+                f"**[{idx}] {title}**  \n"
+                f"`score: {score:.4f}` · категория: `{category}`"
+                + (f" · [Открыть раздел]({source_url})" if source_url else "")
+            )
+            st.caption(snippet)
+            if idx < len(sources):
+                st.divider()
+
+
+def main() -> None:
+    st.title("Чат-ассистент фонда „Балам-ай“ (RAG)")
+    st.caption(
+        "Информационный помощник по услугам, центрам, проектам и документам "
+        "Общественного фонда «Балам-ай» (balam-ai.kz)"
+    )
+
+    try:
+        pipeline = get_rag_pipeline()
+        chunk_count = pipeline.store.count()
+    except Exception as exc:
+        st.error(f"Ошибка инициализации RAG-пайплайна: {exc}")
+        st.stop()
+
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+    if "pending_question" not in st.session_state:
+        st.session_state.pending_question = None
+
+    with st.sidebar:
+        st.header("О системе")
+        st.markdown(
+            f"- **LLM модель:** `{pipeline.llm.model}`\n"
+            f"- **Embedding модель:** `{pipeline.embedder.model}`\n"
+            f"- **Коллекция Qdrant:** `{pipeline.store.collection_name}`\n"
+            f"- **Чанков в базе:** `{chunk_count}`"
+        )
+
+        st.divider()
+        st.subheader("Настройки поиска")
+        top_k = st.slider(
+            "Количество чанков (top_k)",
+            min_value=1,
+            max_value=10,
+            value=4,
+            step=1,
+        )
+        min_score = st.slider(
+            "Порог релевантности (min_score)",
+            min_value=0.0,
+            max_value=1.0,
+            value=0.45,
+            step=0.05,
+        )
+
+        st.divider()
+        st.subheader("Примеры вопросов")
+        for btn_label, sample_q in EXAMPLE_QUESTIONS:
+            if st.button(btn_label, use_container_width=True):
+                st.session_state.pending_question = sample_q
+
+        if st.session_state.messages:
+            st.divider()
+            if st.button("🗑️ Очистить чат", use_container_width=True):
+                st.session_state.messages = []
+                st.rerun()
+
+    if chunk_count == 0:
+        st.warning(
+            "Векторная база Qdrant пуста (0 чанков). Сначала выполните индексацию: "
+            "`.venv/bin/python -m src.ingest`."
+        )
+
+    for msg in st.session_state.messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+            if msg["role"] == "assistant":
+                render_sources(
+                    msg.get("sources", []),
+                    msg.get("used_fallback", False),
+                )
+
+    user_input = st.chat_input("Задайте вопрос о работе фонда «Балам-ай»...")
+    active_question = user_input or st.session_state.pending_question
+    if st.session_state.pending_question:
+        st.session_state.pending_question = None
+
+    if active_question:
+        st.session_state.messages.append(
+            {"role": "user", "content": active_question}
+        )
+        with st.chat_message("user"):
+            st.markdown(active_question)
+
+        with st.chat_message("assistant"):
+            with st.spinner("Ищу информацию в базе знаний фонда..."):
+                try:
+                    result = pipeline.answer(
+                        question=active_question,
+                        top_k=top_k,
+                        min_score=min_score,
+                    )
+                    answer_text = result["answer"]
+                    sources = result["sources"]
+                    used_fallback = result["used_fallback"]
+                except Exception as exc:
+                    answer_text = f"Произошла ошибка при обращении к модели: {exc}"
+                    sources = []
+                    used_fallback = False
+
+            st.markdown(answer_text)
+            render_sources(sources, used_fallback)
+
+        st.session_state.messages.append(
+            {
+                "role": "assistant",
+                "content": answer_text,
+                "sources": sources,
+                "used_fallback": used_fallback,
+            }
+        )
+
+
+if __name__ == "__main__":
+    main()
