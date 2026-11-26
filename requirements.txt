@@ -1,0 +1,5 @@
+google-genai
+qdrant-client
+streamlit
+python-dotenv
+pyyaml
