@@ -1,6 +1,8 @@
 # Help Center RAG Assistant — Public Foundation "Balam-ai"
 
-A Retrieval-Augmented Generation (RAG) conversational assistant in Russian built for the real **Public Foundation "Balam-ai"** (`Общественный фонд «Балам-ай»`, [balam-ai.kz](https://balam-ai.kz/)) — a charitable organization operating 6 rehabilitation centers for children and adults with disabilities in Astana, Kazakhstan.
+**Demo video:** https://youtu.be/h0AfDv07geg
+
+A Retrieval-Augmented Generation (RAG) conversational assistant built for the real **Public Foundation "Balam-ai"** (`Общественный фонд «Балам-ай»`, [balam-ai.kz](https://balam-ai.kz/)) — a charitable organization operating 6 rehabilitation centers for children and adults with disabilities in Astana, Kazakhstan.
 
 See [PROJECT.md](PROJECT.md) for detailed architecture, dataset design, requirements, and limitations.
 

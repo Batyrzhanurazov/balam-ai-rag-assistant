@@ -1,9 +1,9 @@
-Demo video: TODO
+Demo video: https://youtu.be/h0AfDv07geg
 
 # Help Center RAG Assistant — Public Foundation "Balam-ai"
 
 ## Main Idea
-**Help Center RAG Assistant** is a Russian-language Retrieval-Augmented Generation (RAG) conversational assistant built for the real **Public Foundation "Balam-ai" (`Общественный фонд «Балам-ай»`, https://balam-ai.kz/)**, a charitable organization operating a network of 6 rehabilitation centers for children and adults with disabilities in Astana, Kazakhstan since 2008. Parents, guardians, volunteers, donors, and partners frequently need clear, reliable answers about enrollment procedures, required documents (ЦОН, ИПР, Aleumet portal, medical card templates), the 8 state-standard special social services (ССУ), Tomatis therapy, adaptive school preparation, branch addresses by age group (under 18 and 18+), social projects, the "Sezim" volunteer club, and donation details. Using RAG, the assistant delivers grounded, empathetic answers in Russian with explicit citations to official `balam-ai.kz` sections.
+**Help Center RAG Assistant** is a multilingual (`RU` / `KK` / `EN`) Retrieval-Augmented Generation (RAG) conversational assistant built for the real **Public Foundation "Balam-ai" (`Общественный фонд «Балам-ай»`, https://balam-ai.kz/)**, a charitable organization operating a network of 6 rehabilitation centers for children and adults with disabilities in Astana, Kazakhstan since 2008. Because the foundation is a non-profit organization, staff members handle Call-center and WhatsApp inquiries alongside their primary duties, repeatedly answering routine organizational questions from parents. This project provides a grounded RAG engine (designed for seamless future WhatsApp integration) so parents, guardians, volunteers, donors, and partners receive instant, accurate answers about enrollment procedures, required documents (ЦОН, ИПР, Aleumet portal, medical card templates), the 8 state-standard special social services (ССУ), Tomatis therapy, adaptive school preparation, branch addresses by age group (under 18 and 18+), social projects, the "Sezim" volunteer club, and donation details — with explicit citations to official `balam-ai.kz` sections.
 
 ## Concepts
 The project combines the following core AI and software engineering concepts:
